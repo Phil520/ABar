@@ -121,7 +121,9 @@ enum Clock {
         return (570...690).contains(t) || (780...900).contains(t)
     }
 
-    static var interval: TimeInterval { isTrading ? 10 : 60 }
+    /// 固定 30 秒一次，不因交易时段和午休分档。
+    /// 分档省下的那点请求量对行情接口微不足道，读数却会在午休后迟迟不更新。
+    static var interval: TimeInterval { 30 }
 
     static var statusText: String {
         if !Session.isTradingDay(Date()) { return "非交易日" }
@@ -361,8 +363,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 起一段工作状态：菜单栏项露出来、取数、定时刷新、排队到 16:00 收工
     private func startWorking() {
-        guard item == nil else {
-            item?.isVisible = true
+        if let it = item {
+            // 从关闭态回来。项还在，但收工时定时器已经停了、读数也清空了，
+            // 这里必须把取数和排期重新拉起来——否则菜单栏上挂的是昨天的旧数字，
+            // 一直要等到有人点一下才刷新。
+            it.isVisible = true
+            log("回到运行状态")
+            refresh()
+            schedule()
+            scheduleQuit()
             return
         }
 
