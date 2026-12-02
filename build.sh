@@ -40,6 +40,13 @@ rm -f "$LOG"
 echo "==> 写入 Info.plist"
 cp "$PROJECT_DIR/src/Info.plist" "$TARGET_APP/Contents/Info.plist"
 
+# 图标。icns 由 tools/makeicon.swift 画出来（见 assets/），这里只负责放进包里。
+# 少了这一步，「登录项」「关于本机」里显示的就是系统那个空白占位格。
+if [ -f "$PROJECT_DIR/assets/AppIcon.icns" ]; then
+  echo "==> 写入图标"
+  cp "$PROJECT_DIR/assets/AppIcon.icns" "$TARGET_APP/Contents/Resources/AppIcon.icns"
+fi
+
 echo "==> ad-hoc 签名"
 codesign --force --sign - "$TARGET_APP" >/dev/null 2>&1 || echo "    签名跳过（本地运行不受影响）"
 codesign -dv "$TARGET_APP" 2>&1 | head -3

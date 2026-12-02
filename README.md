@@ -1,4 +1,4 @@
-# ABar v2.1.0
+# ABar v2.2.0
 
 macOS 菜单栏上的上证指数看板。菜单栏只放一行数字，不写「上证指数」四个字。
 
@@ -164,12 +164,24 @@ defaults write com.bean.abar "NSStatusItem Preferred Position ABarItem" -int 150
 src/main.swift            实现（单文件，约 650 行）
 src/Info.plist            App 配置
 build.sh                  编译打包 + 上屏自检
+tools/makeicon.swift      画应用图标（几何全在代码里，改一个数就能重出）
 tools/menubarcheck.swift  上屏自检：查窗口服务器里到底有没有这块窗口
 tools/com.bean.abar.autostart.plist  登录自启模板（含每天 08:00 定时）
+assets/AppIcon.icns       图标成品，构建时拷进 Resources
+assets/icon-1024.png      图标主图，改设计后重新生成用
 docs/开发笔记.md           排查记录，菜单栏踩坑都在这
 legacy/v1/                早期多文件实现，已停用，只作对照
 output/指数条.app          产物（不进版本库）
 ```
+
+图标是代码画的，不依赖设计工具。改完重出一套：
+
+```bash
+swiftc -O -framework Cocoa -o /tmp/makeicon tools/makeicon.swift && /tmp/makeicon /tmp/icon
+# 再把 /tmp/icon/icon_1024.png 缩成 32/64/128/256/512 打包成 assets/AppIcon.icns
+```
+
+图是一个深色圆角方块加一条上升的白折线，中间带一次回踩——就是菜单栏上那串读数的意思。
 
 App 的显示名是「指数条」，仓库名是 ABar。
 
