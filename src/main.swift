@@ -375,14 +375,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        // 位置交给系统自己排会落在第三方图标的最左端——那一段正好被 Hidden Bar
+        // 的隐藏区占着，项会被 3856 宽的占位条顶到屏幕外（x 变成 -2750 这种值）。
+        // 所以写一个位置值把它钉在可见区：值越小越靠右，0 就挨着系统图标那一组。
+        let slot = "ABarItem"
+        let posKey = "NSStatusItem Preferred Position \(slot)"
+        if UserDefaults.standard.object(forKey: posKey) == nil {
+            UserDefaults.standard.set(0, forKey: posKey)
+        }
         let it = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        // 这里刻意不设 autosaveName，也不写 Preferred Position。
-        //
-        // 位置交给系统自己排：不写的时候新项会落在第三方图标的左端，正常可见；
-        // 硬塞一个值，要么被菜单栏工具的隐藏区吞掉，要么干脆不落位（frame 停在原点），
-        // 两种都表现为「进程在跑、菜单栏上什么都没有」。
-        //
-        // 真要调位置，是等项被挤到屏幕外之后的事，见 README「踩过的坑」第二条。
+        it.autosaveName = slot
         it.button?.attributedTitle = Look.attributed(nil, stale: false, appearance: nil)
         it.button?.target = self
         it.button?.action = #selector(clicked(_:))

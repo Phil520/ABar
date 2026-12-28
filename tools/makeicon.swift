@@ -4,35 +4,24 @@ import Foundation
 
 // 画 ABar / 指数条 的应用图标。
 //
-// 为什么用代码画而不是找图：图标要在 16pt 下还认得出，线条粗细、圆角弧度、
-// 留白比例都得精确到像素，位图缩放任一处偏移都会糊。这里只算几何，改一个数就能重出。
+// 造型参照用户给的参考图：左上青蓝、右下紫的对角渐变底，中间一块发亮的玻璃质感主体。
+// 中间那枚四角星换成一条上涨的折线，带箭头。
 //
 // 用法：swift tools/makeicon.swift <输出目录>
-// 产出 1024 的主图，其余尺寸交给 sips 缩，再用 iconutil 打 .icns。
-
-// MARK: - 基本参数
 
 let canvas: CGFloat = 1024
-// macOS 11+ 的图标网格本来是「内容占 824、四周留 100」。
-// 但实测 macOS 26 会把带透明留白的一律当成旧式图稿，塞进一块浅色底板里缩一圈
-// ——同一份 icns 换成满幅的画法就不再套底板。所以这里改成满幅，
-// 圆角按 Apple 的比例取 0.2237×边长，和其它 App 摆一起大小才对得上。
-let inset: CGFloat = 0
-let content = CGRect(x: inset, y: inset, width: canvas - inset * 2, height: canvas - inset * 2)
+let space = CGColorSpace(name: CGColorSpace.sRGB)!
 
-/// 满幅之后画面变大，折线按相同比例放大，保持原来的留白观感
-let chartScale: CGFloat = 1.2
-func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-    let c = canvas / 2
-    return CGPoint(x: c + (x - c) * chartScale, y: c + (y - c) * chartScale)
+func c(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
+    CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: a)
 }
 
-// MARK: - 形状
-
-/// 超椭圆（squircle）。Apple 自己的圆角不是正圆角，用 |x|^n+|y|^n=1 逼近，
-/// n 取 4.5 时和系统图标放一起看不出差别。
+/// 超椭圆（squircle），跟系统 App 图标的圆角一个观感
 func squircle(_ rect: CGRect, n: CGFloat = 4.5) -> CGPath {
-    let p = CGMutablePath()
+    let path = CGMutablePath()
     let cx = rect.midX, cy = rect.midY
     let a = rect.width / 2, b = rect.height / 2
     let steps = 720
@@ -41,22 +30,12 @@ func squircle(_ rect: CGRect, n: CGFloat = 4.5) -> CGPath {
         let ct = cos(t), st = sin(t)
         let x = cx + a * copysign(pow(abs(ct), 2 / n), ct)
         let y = cy + b * copysign(pow(abs(st), 2 / n), st)
-        if i == 0 { p.move(to: CGPoint(x: x, y: y)) } else { p.addLine(to: CGPoint(x: x, y: y)) }
+        if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
     }
-    p.closeSubpath()
-    return p
+    path.closeSubpath()
+    return path
 }
 
-// MARK: - 画
-
-func cg(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
-    CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
-            green: CGFloat((hex >> 8) & 0xFF) / 255,
-            blue: CGFloat(hex & 0xFF) / 255,
-            alpha: alpha)
-}
-
-let space = CGColorSpace(name: CGColorSpace.sRGB)!
 guard let ctx = CGContext(data: nil, width: Int(canvas), height: Int(canvas),
                           bitsPerComponent: 8, bytesPerRow: 0, space: space,
                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
@@ -68,61 +47,79 @@ ctx.translateBy(x: 0, y: canvas)
 ctx.scaleBy(x: 1, y: -1)
 ctx.setShouldAntialias(true)
 
-let body = squircle(content)
+let body = squircle(CGRect(x: 0, y: 0, width: canvas, height: canvas))
 
-// 底色：深石墨，从上到下略微压暗。渐变做得很淡，避免出现那种塑料感。
+// MARK: - 底：左上青蓝 → 右下紫，对角铺满
 ctx.saveGState()
 ctx.addPath(body)
 ctx.clip()
-let grad = CGGradient(colorsSpace: space,
-                      colors: [cg(0x2C3644), cg(0x161B22)] as CFArray,
+
+let bg = CGGradient(colorsSpace: space,
+                    colors: [c(0x12C6F2), c(0x2C6BF2), c(0x9A4FE8)] as CFArray,
+                    locations: [0, 0.52, 1])!
+ctx.drawLinearGradient(bg, start: CGPoint(x: 40, y: 60), end: CGPoint(x: 990, y: 960),
+                       options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+
+// 中间偏左上的一团冷光，让主体像浮在光里，而不是贴上去的
+let glow = CGGradient(colorsSpace: space,
+                      colors: [c(0xCFF3FF, 0.36), c(0xCFF3FF, 0)] as CFArray,
                       locations: [0, 1])!
-ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: content.minY),
-                       end: CGPoint(x: 0, y: content.maxY), options: [])
+ctx.drawRadialGradient(glow, startCenter: CGPoint(x: 430, y: 410), startRadius: 0,
+                       endCenter: CGPoint(x: 430, y: 410), endRadius: 520, options: [])
 ctx.restoreGState()
 
-// 折线：四段上升，中间给一次回踩，比一条直线上扬更像真实行情
-let pts = [p(250, 655),
-           p(400, 535),
-           p(520, 607),
-           p(672, 442),
-           p(790, 362)]
+// MARK: - 主体：一条上涨的折线 + 箭头
+let pts = [CGPoint(x: 222, y: 690),
+           CGPoint(x: 372, y: 562),
+           CGPoint(x: 486, y: 632),
+           CGPoint(x: 640, y: 456)]
 
+// 末段方向，箭头沿它指出去
+let last = pts.last!
+let prev = pts[pts.count - 2]
+var dx = last.x - prev.x, dy = last.y - prev.y
+let len = sqrt(dx * dx + dy * dy)
+dx /= len; dy /= len
+
+let tip = CGPoint(x: last.x + dx * 252, y: last.y + dy * 252)
+let base = CGPoint(x: last.x + dx * 92, y: last.y + dy * 92)
+let perp = CGPoint(x: -dy, y: dx)
+let halfW: CGFloat = 98
+let left = CGPoint(x: base.x + perp.x * halfW, y: base.y + perp.y * halfW)
+let right = CGPoint(x: base.x - perp.x * halfW, y: base.y - perp.y * halfW)
+
+// 主线就收在箭头根部：圆头向前探出一小截，正好被三角形盖住
+let lineEnd = base
+
+let linePath = CGMutablePath()
+linePath.move(to: pts[0])
+for p in pts.dropFirst() { linePath.addLine(to: p) }
+linePath.addLine(to: lineEnd)
+
+// 箭头的绕向要和描边轮廓一致，否则重叠处按 nonzero 规则被抵消出个洞
+let head = CGMutablePath()
+head.move(to: tip)
+head.addLine(to: right)
+head.addLine(to: left)
+head.closeSubpath()
+
+// 折线描边后的轮廓，和箭头并进同一个路径：一次落色，接缝处不会留下一道亮边
+let strokeOutline = linePath.copy(strokingWithWidth: 74, lineCap: .round, lineJoin: .round, miterLimit: 10)
+
+// 主体本体：上白下淡青的渐变，模拟玻璃的高光；阴影同一次画出
+let fg = CGGradient(colorsSpace: space,
+                    colors: [c(0xFFFFFF), c(0xD6EDFF)] as CFArray,
+                    locations: [0, 1])!
 ctx.saveGState()
-ctx.addPath(body)
+ctx.setShadow(offset: CGSize(width: 0, height: 26), blur: 44, color: c(0x2A1B6B, 0.42))
+ctx.addPath(strokeOutline)
+ctx.addPath(head)
 ctx.clip()
-
-// 顶部一层极淡的高光，让这块「玻璃」有厚度；不做发光、不做网格
-let sheen = CGGradient(colorsSpace: space,
-                       colors: [cg(0xFFFFFF, 0.07), cg(0xFFFFFF, 0)] as CFArray,
-                       locations: [0, 1])!
-ctx.drawLinearGradient(sheen, start: CGPoint(x: 0, y: content.minY),
-                       end: CGPoint(x: 0, y: content.midY), options: [])
-
-let line = CGMutablePath()
-line.move(to: pts[0])
-for p in pts.dropFirst() { line.addLine(to: p) }
-
-// 主线：粗、圆头、圆角。收笔的圆头本身就是「最新价」那个点，不再另画圆点
-ctx.addPath(line)
-ctx.setStrokeColor(cg(0xF4F8FC))
-ctx.setLineWidth(56)
-ctx.setLineCap(.round)
-ctx.setLineJoin(.round)
-ctx.strokePath()
-
-ctx.restoreGState()
-
-// 一圈极淡的描边，压住边缘，浅色桌面上不至于糊成一团
-ctx.saveGState()
-ctx.addPath(body)
-ctx.setStrokeColor(cg(0xFFFFFF, 0.07))
-ctx.setLineWidth(3)
-ctx.strokePath()
+ctx.drawLinearGradient(fg, start: CGPoint(x: 200, y: 720), end: CGPoint(x: 820, y: 300),
+                       options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
 ctx.restoreGState()
 
 // MARK: - 落盘
-
 guard let image = ctx.makeImage() else { print("出图失败"); exit(1) }
 let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "."
 let outURL = URL(fileURLWithPath: outDir).appendingPathComponent("icon_1024.png")

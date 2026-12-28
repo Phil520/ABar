@@ -181,7 +181,7 @@ swiftc -O -framework Cocoa -o /tmp/makeicon tools/makeicon.swift && /tmp/makeico
 # 再把 /tmp/icon/icon_1024.png 缩成 32/64/128/256/512 打包成 assets/AppIcon.icns
 ```
 
-图是一个深色圆角方块加一条上升的白折线，中间带一次回踩——就是菜单栏上那串读数的意思。
+底是左上青蓝到右下紫的渐变，中间一条带箭头的白色折线往上走——就是菜单栏上那串读数想说的意思。
 
 App 的显示名是「指数条」，仓库名是 ABar。
 
